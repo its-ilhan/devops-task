@@ -1,0 +1,11 @@
+[Unit]
+Description=System health check
+
+[Service]
+Type=oneshot
+# Exit codes 1 (warning) and 2 (critical) are valid results, not service failures
+SuccessExitStatus=1 2
+WorkingDirectory=/var/log
+ExecStart=/opt/devops-task/system_health.sh --log /var/log/health_log.txt
+# Optional: put ALERT_WEBHOOK_URL=... in this file (chmod 600)
+EnvironmentFile=-/etc/default/system-health
