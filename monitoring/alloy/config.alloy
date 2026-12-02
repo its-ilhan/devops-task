@@ -1,0 +1,63 @@
+// 1. Discover running containers through the Docker socket
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+// 2. Turn Docker metadata into a small, fixed set of Loki labels
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+// 3. Read the logs of every discovered container and send them to the pipeline
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.containers.output
+  forward_to = [loki.process.app_logs.receiver]
+}
+
+// 4. Parse the app's JSON logs (only the "app" service emits JSON)
+loki.process "app_logs" {
+  stage.match {
+    selector = "{service=\"app\"}"
+
+    stage.json {
+      expressions = {
+        level       = "level",
+        path        = "path",
+        status      = "status",
+        method      = "method",
+        duration_ms = "duration_ms",
+      }
+    }
+
+    // LABEL (low cardinality: ~4 values): used to filter and to index
+    stage.labels {
+      values = { level = "" }
+    }
+
+    // STRUCTURED METADATA (not indexed, no cardinality cost): filter with
+    // {service="app"} | path="/boom"
+    stage.structured_metadata {
+      values = { path = "", status = "", method = "", duration_ms = "" }
+    }
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+// 5. Ship to Loki over the internal network
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
