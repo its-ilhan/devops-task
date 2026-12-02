@@ -1,0 +1,16 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+health_log.txt
+health_log.txt.*
+terraform/.terraform/
+terraform/*.tfstate*
+terraform/*.tfvars.local
+*.pem
+k8s/secret.env
