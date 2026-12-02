@@ -1,0 +1,20 @@
+# Requires the ingress-nginx controller (see README). If you don't want an
+# ingress, use the port-forward alternative:
+#   kubectl -n devops-task port-forward svc/app 8080:80
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: devops-task.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: app
+                port:
+                  name: http
