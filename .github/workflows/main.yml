@@ -74,6 +74,9 @@ jobs:
 
   deploy:
     needs: build-and-push
+    # Only deploy when an AWS deploy role has been configured (repo variable).
+    # Without it, the image is still built and pushed and this job is skipped.
+    if: ${{ vars.AWS_DEPLOY_ROLE_ARN != '' }}
     runs-on: ubuntu-latest
     environment: production     # add required reviewers here for a manual gate
     permissions:
