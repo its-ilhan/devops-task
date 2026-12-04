@@ -451,3 +451,5 @@ what I understand and to be honest about what I am still learning.
 - The GitHub Actions workflows were written to the task's requirements but have not been verified by a full
   production deploy; the deploy job needs an AWS account that I did not set up.
 - `promtool check rules` was not run on the alert rules (the YAML is valid and the stack loaded them).
+
+_CI note: every pull request runs lint, unit tests with coverage, hadolint, shellcheck and a Trivy scan._
