@@ -8,6 +8,10 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 # ---- Stage 2: minimal runtime image ---------------------------------------
 FROM python:3.12.8-alpine3.21
 
+# Pull in security patches for OS packages (the pinned base image is older than
+# the latest Alpine fixes; Trivy flagged OpenSSL and SQLite as CRITICAL).
+RUN apk upgrade --no-cache
+
 ARG APP_VERSION=0.1.0
 ARG GIT_SHA=unknown
 LABEL org.opencontainers.image.title="devops-task" \
