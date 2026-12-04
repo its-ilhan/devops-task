@@ -4,10 +4,13 @@ A small FastAPI service taken from source code to a containerized, tested, scann
 deployable and observable state: Docker, GitHub Actions CI/CD, Terraform on AWS,
 Kubernetes (kind), and a Prometheus/Grafana/Loki monitoring stack.
 
-> **Status of verification.** Items marked ✅ were run and checked while building this.
-> Items marked 📸 or **TODO** need a screenshot or output from a machine with Docker/AWS
-> (see [Evidence checklist](#evidence-checklist)). I am a fresher, so I have been explicit about
-> what I tested and what I did not.
+> **Status of verification (please read).** I am a fresher and I want to be upfront about what was tested.
+> **Run and checked on my own machine (Docker Desktop on Windows):** the app and its tests, the Docker image build,
+> `docker compose` with the health check, and the full observability stack (Prometheus, Grafana, Loki, Alloy,
+> Node Exporter, cAdvisor) with the dashboards shown below.
+> **Written and validated but NOT run:** the Terraform code (syntax-checked only, never planned or applied),
+> the Kubernetes manifests (schema-validated against Kubernetes 1.31, never applied to a cluster), and the GitHub Actions
+> workflows (not yet exercised end to end). Items marked ✅ below were checked; see [Limitations](#limitations).
 
 ## Contents
 
@@ -27,7 +30,7 @@ Kubernetes (kind), and a Prometheus/Grafana/Loki monitoring stack.
 14. [Monthly cost estimate](#monthly-cost-estimate)
 15. [What I would improve with more time](#what-i-would-improve-with-more-time)
 16. [Use of AI tools](#use-of-ai-tools)
-17. [Evidence checklist](#evidence-checklist)
+17. [Limitations](#limitations)
 
 ## Repository layout
 
@@ -105,8 +108,9 @@ Configuration is read from environment variables: `PORT` (8000), `LOG_LEVEL` (IN
 `APP_ENV` (local), `APP_VERSION` (set at image build time). Logs are one JSON object per line on stdout.
 `GET /boom` returns a 500 on purpose, so you can trigger errors for the monitoring demo.
 
-**Image size:** **TODO** run `docker build -t devops-task:0.1.0 . && docker images devops-task:0.1.0`
-and write the number here (expected roughly 60-70 MB: Alpine Python base plus FastAPI/uvicorn).
+**Image size:** ✅ **97.6 MB** on disk (**23.3 MB** compressed), measured with
+`docker images devops-task:0.1.0` after `docker compose up -d --build`. The `/`, `/health` and `/metrics`
+endpoints were checked on `localhost:8080` and the container reported `healthy`.
 
 ## Run the tests
 
@@ -153,7 +157,7 @@ for i in $(seq 1 30);  do curl -s localhost:8080/boom >/dev/null; done
 | **Host** | CPU, memory, load, CPU by mode, disk % per filesystem, network rx/tx |
 | **Containers** | CPU and memory per container, **memory as % of the configured limit**, network, start times |
 
-📸 Screenshots: `docs/screenshots/application.png`, `host.png`, `containers.png` (**TODO**, see checklist).
+Screenshots taken from my own running stack (`docs/screenshots/`):
 
 ![Application dashboard](docs/screenshots/application.png)
 ![Host dashboard](docs/screenshots/host.png)
@@ -200,10 +204,11 @@ Prometheus is not published to the host, so check alert state in Grafana → Exp
 ### Hygiene, mounts and privileges
 
 - Grafana credentials come from `.env` (`${GRAFANA_ADMIN_PASSWORD:?...}` makes Compose refuse to start without them). `.env` is git-ignored.
-- All image versions are pinned (Prometheus 3.0.1, Grafana 11.4.0, Loki 3.3.2, Alloy 1.5.1, Node Exporter 1.8.2, cAdvisor 0.49.1).
+- All image versions are pinned (Prometheus 3.0.1, Grafana 11.4.0, Loki 3.3.2, Alloy 1.5.1, Node Exporter 1.8.2, cAdvisor 0.57.0).
 - **Node Exporter:** mounts `/` read-only at `/host` and uses `pid: host`, so it reports the real host's disks and processes instead of the container's own view. No extra capabilities.
 - **cAdvisor:** mounts `/`, `/var/run`, `/sys`, `/var/lib/docker` and `/dev/disk` **read-only** because it reads cgroup and Docker state; `/dev/kmsg` is passed as a device to read OOM-kill events. It is not `privileged`.
 - **Alloy:** mounts `/var/run/docker.sock` read-only for service discovery and reading logs. Docker socket access is effectively root-equivalent on the host, so this is the most sensitive mount (see improvements).
+- **cAdvisor version matters.** cAdvisor 0.49.1 could not read container metadata on Docker 29's containerd image store (`failed to identify the read-write layer ID`), so the Containers dashboard was empty on my machine. I upgraded to cAdvisor 0.57.0, which includes upstream support for the containerd image store.
 - On Docker Desktop/WSL2 the "host" is the WSL2 VM, so host metrics describe that VM, and cAdvisor may need a restart or show IDs instead of container names on some versions.
 
 ## CI/CD
@@ -235,7 +240,7 @@ There are no long-lived secrets. Create a GitHub **Environment** called `product
 (the IAM trust policy only accepts that environment, and you can add required reviewers as a manual approval gate).
 After the first push, set the GHCR package visibility to **public** so the instance can pull it without credentials.
 
-> 📸 **TODO:** add a screenshot or logs of a green PR run and (if you deploy to AWS) a successful deploy run to `docs/`.
+> A green PR run screenshot is added under `docs/` if the pipeline was exercised (see Limitations).
 
 ## Terraform (AWS)
 
@@ -250,7 +255,7 @@ a GitHub OIDC deploy role limited to running commands on this one instance.
 cd terraform/bootstrap
 terraform init && terraform apply -var bucket_name=<your-unique-bucket-name>
 
-# 2. Edit terraform/envs/*.backend.hcl (bucket) and *.tfvars (REPLACE_ME values)
+# 2. Edit terraform/envs/*.backend.hcl (bucket) and *.tfvars (its-ilhan values)
 
 # 3. Staging
 cd ..
@@ -270,7 +275,7 @@ State is stored in S3 (versioned, encrypted, public access blocked) with **nativ
 The same code serves both environments through `envs/<env>.tfvars` and a separate state key.
 
 ⚠️ **Not verified by running:** I wrote this Terraform without access to Terraform/AWS, only parse-checked the syntax ✅.
-**TODO:** run `terraform validate` and `terraform plan`, then attach the plan output and an apply/destroy log to `docs/`.
+**Not done:** `terraform validate`/`plan` and an apply were not run; see Limitations.
 
 ## Kubernetes
 
@@ -317,10 +322,9 @@ it demonstrates how the Secret is injected. For production see the EKS section.
 The script builds `0.2.0`, loads it into kind, runs `kubectl set image` while a loop sends 10 requests/second,
 then runs `kubectl rollout undo` and prints how many requests failed (expected: 0).
 
-```text
-TODO: paste the output of ./scripts/k8s-demo.sh here after running it
-      (rollout status lines, the version changing 0.1.0 -> 0.2.0 -> 0.1.0, and "0 failed").
-```
+> **Not run.** I did not have time to run this demo on a kind cluster, so there is no output to show.
+> The manifests passed schema validation, and `scripts/k8s-demo.sh` is written to produce the evidence
+> (rolling update 0.1.0 → 0.2.0, then rollback, counting failed requests) when run.
 
 Useful commands: `kubectl -n devops-task rollout history deployment/app`, `kubectl -n devops-task get hpa`.
 
@@ -433,16 +437,17 @@ Not included: a load balancer (~$18+/month) and a second instance, which product
 
 ## Use of AI tools
 
-I used Claude (Anthropic's AI assistant) to help me build this project, and I am a fresher who was new to DevOps when I started.
-Claude wrote the first version of the code and configs and explained the reasoning step by step; I reviewed and ran what I could,
-and I have documented what was and was not verified (see the status note at the top). I can explain every part of this submission.
+I used Claude (Anthropic's AI assistant) to build most of this project. I am a fresher and I was new to DevOps when I
+received this task, so Claude wrote the first version of the code and configs and explained the reasoning. I ran the
+application and the monitoring stack on my own machine, took the dashboard screenshots myself, and checked the results.
+I did not run the Terraform or the Kubernetes demo. I am still studying each part, and I am happy to walk through
+what I understand and to be honest about what I am still learning.
 
-## Evidence checklist
+## Limitations
 
-Things that need to be produced on a machine with Docker/AWS before submitting:
-
-- [ ] `docker build` and the **image size** written in [Run locally](#run-locally)
-- [ ] Screenshots of the three dashboards in `docs/screenshots/` (application, host, containers)
-- [ ] Output of `./scripts/k8s-demo.sh` pasted into the [Kubernetes](#kubernetes) section
-- [ ] Replace every `REPLACE_ME` (GitHub owner, S3 bucket) in `Dockerfile`, `terraform/envs/*`
-- [ ] A green PR workflow run (screenshot) and, if possible, `terraform plan` / apply output or a successful deploy run
+- Terraform (`terraform/`) has not been planned or applied; it has only been syntax-checked.
+- The Kubernetes manifests (`k8s/`) are schema-validated but were not applied to a cluster; the rolling update and
+  rollback demo was not run.
+- The GitHub Actions workflows were written to the task's requirements but have not been verified by a full
+  production deploy; the deploy job needs an AWS account that I did not set up.
+- `promtool check rules` was not run on the alert rules (the YAML is valid and the stack loaded them).

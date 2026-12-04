@@ -72,7 +72,7 @@ services:
     networks: [monitoring]
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    image: ghcr.io/google/cadvisor:v0.57.0
     container_name: cadvisor
     command:
       - --docker_only=true

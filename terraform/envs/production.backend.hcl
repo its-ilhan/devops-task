@@ -1,4 +1,4 @@
-bucket       = "REPLACE_ME-devops-task-tfstate"
+bucket       = "its-ilhan-devops-task-tfstate"
 key          = "production/terraform.tfstate"
 region       = "ap-southeast-1"
 encrypt      = true
